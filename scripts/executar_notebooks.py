@@ -1,6 +1,6 @@
 """Executa os notebooks da pasta notebooks\\ (um kernel novo para cada um) e salva as saídas no próprio arquivo.
 
-Uso (na pasta do projeto): .venv\\Scripts\\python.exe -X utf8 -E scripts\\executar_notebooks.py [Passo_03 ...]
+Uso (na pasta do projeto): python -X utf8 -E scripts\\executar_notebooks.py [Passo_01 ...]   (Python do sistema: duckdb, pandas, matplotlib)
 """
 from __future__ import annotations
 
@@ -16,7 +16,8 @@ PASTA = Path(__file__).resolve().parent.parent / "notebooks"
 
 def executar(arq: Path) -> list[str]:
     nb = json.loads(arq.read_text(encoding="utf-8"))
-    km, kc = start_new_kernel(kernel_name="python3", cwd=str(PASTA), startup_timeout=120)
+    kernel = nb["metadata"].get("kernelspec", {}).get("name", "python3")      # Passo_02 usa o kernel machine_learning
+    km, kc = start_new_kernel(kernel_name=kernel, cwd=str(PASTA), startup_timeout=120)
     erros, n = [], 0
     try:
         for i, cel in enumerate(nb["cells"]):

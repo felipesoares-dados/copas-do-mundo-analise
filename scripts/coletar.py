@@ -1,21 +1,22 @@
-"""Coleta a Copa do Mundo de 2026 na API-Football (plano pago, uso próprio) e guarda em parquet.
+"""Coleta as Copas do Mundo na API-Football (plano pago, uso próprio) e guarda a resposta como veio.
 
-Uso:  python -X utf8 scripts/coletar.py
-Cria em dados/:  jogos.parquet, times.parquet, jogadores.parquet, eventos.parquet
+Uso:  python -X utf8 scripts/coletar.py [2018 2022 ...]     (sem anos: as cinco Copas)
+Cria: dados/brutos/copa_<ano>.json.gz, uma lista de jogos com eventos, escalações, times e jogadores.
+2010 e 2014 só têm placar, eventos e escalação; 2018, 2022 e 2026 têm também as estatísticas.
 A chave vem da variável de ambiente API_FOOTBALL_KEY ou do arquivo Futebol-senhas/api_football.json, na pasta do
 usuário, e nunca é impressa.
 """
+import gzip
 import json
 import os
+import sys
 import time
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
-import pandas as pd
-
-DADOS = Path(__file__).resolve().parents[1] / "dados"
-COPA, ANO = 1, 2026
+BRUTOS = Path(__file__).resolve().parents[1] / "dados" / "brutos"
+COPA, ANOS = 1, (2010, 2014, 2018, 2022, 2026)
 
 
 def _ler_chave() -> str:
@@ -34,10 +35,9 @@ def pedir(caminho: str) -> list:
     erro = None
     for t in range(4):
         try:
-            with urllib.request.urlopen(req, timeout=40) as r:
+            with urllib.request.urlopen(req, timeout=60) as r:
                 d = json.load(r)
             if not d["errors"]:
-                time.sleep(0.8)                      # 4 pedidos por vez: abaixo do limite por minuto
                 return d["response"]
             erro = d["errors"]
         except Exception as e:                       # rede: tenta de novo
@@ -46,45 +46,19 @@ def pedir(caminho: str) -> list:
     raise RuntimeError(f"{caminho}: {erro}")
 
 
-def achatar(d: dict, pre: str = "") -> dict:
-    saida = {}
-    for k, v in d.items():
-        saida.update(achatar(v, f"{pre}{k}_") if isinstance(v, dict) else {f"{pre}{k}": v})
-    return saida
-
-
-def guardar(df: pd.DataFrame, nome: str) -> None:
-    destino = DADOS / f"{nome}.parquet"
-    df.to_parquet(destino, compression="zstd", compression_level=19, index=False)
-    assert pd.read_parquet(destino).equals(df), f"{nome}: o arquivo gravado não confere"
-    print(f"{nome}: {len(df)} linhas, {destino.stat().st_size / 1024:.0f} KB")
-
-
-def main() -> None:
-    DADOS.mkdir(exist_ok=True)
-    brutos = pedir(f"fixtures?league={COPA}&season={ANO}")
-    jogos = pd.DataFrame([{
-        "jogo": j["fixture"]["id"], "data": j["fixture"]["date"][:10], "fase": j["league"]["round"],
-        "situacao": j["fixture"]["status"]["short"], "minutos_jogo": j["fixture"]["status"]["elapsed"],
-        "casa": j["teams"]["home"]["name"], "fora": j["teams"]["away"]["name"],
-        "gols_casa": j["goals"]["home"], "gols_fora": j["goals"]["away"]} for j in brutos])
-    ids = list(jogos["jogo"])
-    with ThreadPoolExecutor(4) as fila:
-        times = list(fila.map(lambda i: pedir(f"fixtures/statistics?fixture={i}"), ids))
-        jogadores = list(fila.map(lambda i: pedir(f"fixtures/players?fixture={i}"), ids))
-        eventos = list(fila.map(lambda i: pedir(f"fixtures/events?fixture={i}"), ids))
-    t = pd.DataFrame([{"jogo": i, "time": x["team"]["name"], **{s["type"]: s["value"] for s in x["statistics"]}}
-                      for i, r in zip(ids, times) for x in r])
-    for c in t.columns[2:]:
-        t[c] = pd.to_numeric(t[c].astype("string").str.rstrip("%"), errors="coerce")
-    p = pd.DataFrame([{"jogo": i, "time": x["team"]["name"], "id": a["player"]["id"], "jogador": a["player"]["name"],
-                       **achatar(a["statistics"][0])} for i, r in zip(ids, jogadores) for x in r for a in x["players"]])
-    for c in ("games_rating", "passes_accuracy"):
-        p[c] = pd.to_numeric(p[c], errors="coerce")
-    e = pd.DataFrame([{"jogo": i, **achatar(x)} for i, r in zip(ids, eventos) for x in r])
-    for df, nome in ((jogos, "jogos"), (t, "times"), (p, "jogadores"), (e, "eventos")):
-        guardar(df.reset_index(drop=True), nome)
+def copa(ano: int) -> None:
+    ids = [j["fixture"]["id"] for j in pedir(f"fixtures?league={COPA}&season={ano}")]
+    jogos = []
+    for i in range(0, len(ids), 20):                 # a API entrega até 20 jogos completos por pedido
+        jogos += pedir("fixtures?ids=" + "-".join(map(str, ids[i:i + 20])))
+    assert sorted(j["fixture"]["id"] for j in jogos) == sorted(ids), f"{ano}: faltou jogo"
+    destino = BRUTOS / f"copa_{ano}.json.gz"
+    with gzip.open(destino, "wt", encoding="utf-8") as f:
+        json.dump(jogos, f, ensure_ascii=False)
+    print(f"{ano}: {len(jogos)} jogos, {destino.stat().st_size / 1024:.0f} KB")
 
 
 if __name__ == "__main__":
-    main()
+    BRUTOS.mkdir(parents=True, exist_ok=True)
+    with ThreadPoolExecutor(3) as fila:
+        list(fila.map(copa, [int(a) for a in sys.argv[1:]] or ANOS))
