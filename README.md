@@ -49,3 +49,4 @@ python scripts/executar_notebooks.py
 ```
 
 Código sob a licença MIT. Autor: Felipe Soares.
+Os dados e o logo da StatsBomb e os dados da API-Football **não** entram nessa licença; valem os termos de cada uma.
