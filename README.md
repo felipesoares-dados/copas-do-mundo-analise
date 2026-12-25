@@ -39,6 +39,8 @@ Estudo de 360 jogos de cinco Copas: limpeza dos dados passo a passo, comparaçã
 - **API-Football:** plano pago, uso próprio. Os dados não são republicados aqui; com uma chave sua, `scripts/coletar.py` refaz a coleta.
 - **StatsBomb Open Data:** xG e função dos jogadores em 2018 e 2022, a partir do projeto [statsbomb-analise](https://github.com/felipesoares-dados/statsbomb-analise).
 
+<img src="imagens/statsbomb_logo.png" alt="Dados: StatsBomb" width="220">
+
 ```text
 python scripts/coletar.py            # 5 Copas, menos de 1 minuto
 python scripts/statsbomb.py          # xG e funções de 2018 e 2022
