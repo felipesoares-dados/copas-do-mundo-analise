@@ -259,8 +259,10 @@ def _quebra(r: str) -> str:
             "% de chutes defendidos": "% de chutes\ndefendidos", "Duelos disputados": "Duelos\ndisputados", "Faltas sofridas": "Faltas\nsofridas"}.get(r, r)
 
 
-_CURTO = {"Chances criadas (xG)": "Chances\ncriadas", "Chances cedidas (xG)": "Chances\ncedidas", "Finalizações sofridas": "Finalizações\nsofridas", "Faltas cometidas": "Faltas\ncometidas",
-          "Gols sofridos": "Gols\nsofridos", "Posse de bola": "Posse\nde bola"}
+# No gráfico de área, para fora é sempre melhor: onde menos é melhor, o nome da ponta já diz isso ("sofre poucos gols").
+_BOM = {"Faltas cometidas": "Comete\npoucas faltas", "Finalizações sofridas": "Sofre poucas\nfinalizações", "Chances cedidas (xG)": "Cede poucas\nchances",
+        "Gols sofridos": "Sofre\npoucos gols", "Foi driblado": "É pouco\ndriblado"}
+_CURTO = _BOM | {"Chances criadas (xG)": "Chances\ncriadas", "Posse de bola": "Posse\nde bola"}
 
 
 def radar(ax, rotulos, series, fonte=10.5, escala=True, curto=False):
@@ -284,12 +286,12 @@ def radar(ax, rotulos, series, fonte=10.5, escala=True, curto=False):
             ax.text(r * np.cos(t), r * np.sin(t), r, fontsize=8, color=FRACA, ha="center", va="center", zorder=4,
                     bbox=dict(facecolor="white", edgecolor="none", pad=0.6, alpha=0.75))
     for a, b, r in zip(c, s, rotulos):
-        ax.text(108 * a, 108 * b, _CURTO.get(r, _quebra(r)) if curto else _quebra(r), fontsize=fonte, ha="center" if abs(a) < 0.2 else "left" if a > 0 else "right",
+        ax.text(108 * a, 108 * b, (_CURTO if curto else _BOM).get(r, _quebra(r)), fontsize=fonte, ha="center" if abs(a) < 0.2 else "left" if a > 0 else "right",
                 va="bottom" if b > 0.95 else "top" if b < -0.95 else "center", linespacing=1.1)
     ax.set_xlim(-165 if curto else -150, 165 if curto else 150); ax.set_ylim(-122, 122); ax.set_aspect("equal"); ax.axis("off")
 
 
-def comparar(titulo, sub, nomes, supera, valores, metricas, cores=(AZUL, LARANJA), quem="seleções", rodape="", aviso="", curtos=None, margem=10, raros=()):
+def comparar(titulo, sub, nomes, supera, valores, metricas, cores=(AZUL, LARANJA), quem="seleções", rodape="", aviso="", curtos=None, margem=10, raros=(), mesmo_grupo=True):
     """Gráfico de área à esquerda; à direita, quem vai melhor em cada item, com a % que supera e o número real."""
     a, b = nomes
     ca, cb = curtos or (a.split()[0], b.split()[0])
@@ -305,8 +307,9 @@ def comparar(titulo, sub, nomes, supera, valores, metricas, cores=(AZUL, LARANJA
     blocos = [(f"Melhor em {ca}" if anos else f"{ca} vai melhor", [m for m in itens if dif[m] >= margem], cores[0]), (f"Melhor em {cb}" if anos else f"{cb} vai melhor", [m for m in itens if dif[m] <= -margem], cores[1]),
               (f"Parecidos (menos de {margem} pontos)", [m for m in itens if not abs(dif[m]) >= margem], TINTA)]
     x0, xa, xb, y = 0.60, 0.845, 0.955, 0.835
-    fig.text(x0, y, f"De cada 100 {quem}, {'quantas' if quem == 'seleções' else 'quantos'} supera", fontsize=13.5, fontweight="bold")
-    fig.text(x0, y - 0.025, "Entre parênteses, o número de verdade por 90 minutos (ou em %)", fontsize=10, color=FRACA)
+    fig.text(x0, y, "Quem vai melhor em cada item", fontsize=13.5, fontweight="bold")
+    fig.text(x0, y - 0.025, (f"Número por 90 minutos (ou em %). Em cinza: de cada 100 {quem}, {'quantas' if quem == 'seleções' else 'quantos'} supera." if mesmo_grupo else
+             "Quantos supera em cada 100 comparados. Em cinza: o número por 90 min."), fontsize=9.6, color=FRACA)
     y -= 0.062
     fig.text(xa, y, ca, fontsize=12, fontweight="bold", color=cores[0], ha="right"); fig.text(xb, y, cb, fontsize=12, fontweight="bold", color=cores[1], ha="right")
     linhas = sum(len(m) for _, m, _ in blocos) + 1.25 * sum(bool(m) for _, m, _ in blocos)
@@ -320,14 +323,19 @@ def comparar(titulo, sub, nomes, supera, valores, metricas, cores=(AZUL, LARANJA
             y -= passo
             _, conta, maior, casas = metricas[m]
             s = "%" if conta in ("pct", "media") else ""
-            nome_m = m.replace(" (xG)", "")
+            nome_m = m.replace(" (xG)", "") if mesmo_grupo or maior else _BOM[m].replace("\n", " ")
             rotulo = fig.text(x0, y, nome_m, fontsize=10.8)
-            if not maior:
+            if not maior and mesmo_grupo:
                 fim = rotulo.get_window_extent(fig.canvas.get_renderer()).x1 / fig.bbox.width
                 fig.text(fim + 0.005, y, "menos é melhor", fontsize=8.4, color=FRACA, style="italic")
             for x, sup, val, venceu in ((xa, va[m], valores[0][m], dif[m] >= margem), (xb, vb[m], valores[1][m], dif[m] <= -margem)):
-                fig.text(x - 0.045, y, num(sup, 0), fontsize=11.2, ha="right", fontweight="bold" if venceu else "normal")
-                fig.text(x, y, f"({num(val, casas, s)})", fontsize=9.6, ha="right", color=FRACA)
+                peso = "bold" if venceu else "normal"
+                if mesmo_grupo:                              # mesma régua: o número de verdade na frente
+                    fig.text(x - 0.062, y, num(val, casas, s), fontsize=11.4, ha="right", fontweight=peso)
+                    fig.text(x, y, f"supera {num(sup, 0)}", fontsize=9.4, ha="right", color=FRACA)
+                else:                                        # Copas ou funções diferentes: só a posição se compara
+                    fig.text(x - 0.042, y, f"supera {num(sup, 0)}", fontsize=10.8, ha="right", fontweight=peso)
+                    fig.text(x, y, num(val, casas, s), fontsize=9.4, ha="right", color=FRACA)
         y -= passo * 0.18
     frases = []
     for n, (_, ms, _), sinal in zip((ca, cb), blocos, (1, -1)):
@@ -352,14 +360,14 @@ def comparar_selecoes(v, r, a: tuple, b: tuple, cores=None, aviso=""):
             raise ValueError(f"{t} não tem dados na Copa de {c}. Opções: {', '.join(sorted(v.loc[c].index))}")
     cores = cores or (AZUL, LARANJA)
     mesmo = ta == tb
-    if ca != cb and 2018 in (ca, cb) and not aviso:
-        aviso = "Em 2018 a API contava mais duelos e dribles certos: nesses itens, compare a posição, não o número."
+    if ca != cb and not aviso:
+        aviso = "Cada uma é medida na própria Copa: por isso, um número menor pode superar mais gente."
     na, nb = (f"{t} {c}" if ca != cb else t for t, c in (a, b))
     n = {c: len(v.loc[c]) for c in (ca, cb)}
     sub = (f"Copa de {ca}, comparados com as {n[ca]} seleções. Jogos: {ta} {v.loc[(ca, ta), 'Jogos']:.0f}, {tb} {v.loc[(cb, tb), 'Jogos']:.0f}." if ca == cb else
            f"Cada seleção comparada com as da própria Copa: {n[ca]} em {ca} e {n[cb]} em {cb}.") + " Chances (xG) sem contar pênaltis."
     return comparar(f"{na} x {nb}", sub, (na, nb), (r.loc[(ca, ta)], r.loc[(cb, tb)]), (v.loc[(ca, ta)], v.loc[(cb, tb)]), M_TIMES, cores,
-                    curtos=(str(ca), str(cb)) if mesmo else (ta, tb), rodape=FONTE, aviso=aviso)
+                    curtos=(str(ca), str(cb)) if mesmo else (ta, tb), mesmo_grupo=ca == cb, rodape=FONTE, aviso=aviso)
 
 
 def comparar_jogadores(j, a: tuple, b: tuple, cores=(AZUL, LARANJA), aviso=""):
@@ -380,10 +388,10 @@ def comparar_jogadores(j, a: tuple, b: tuple, cores=(AZUL, LARANJA), aviso=""):
     curto = lambda r: str(r.copa) if mesmo else ("Vini" if "Vinícius Jú" in r.jogador else r.jogador.split()[-1] if len(r.jogador.split()) > 1 and r.jogador.split()[-1] not in ("Júnior", "Jr") else r.jogador.split()[0])
     sup = [{m: r["sup " + m] for m in met} for r in (x, y)]
     if x.funcao != y.funcao and not aviso:
-        aviso = f"Funções diferentes: cada um é medido contra a própria ({x.funcao.lower()} e {y.funcao.lower()})."
-    if x.copa != y.copa and 2018 in (x.copa, y.copa) and not aviso:
-        aviso = "Em 2018 a API contava mais duelos e dribles certos: nesses itens, compare a posição, não o número."
-    return comparar(f"{na} x {nb}", sub, (na, nb), sup, (x, y), met, cores, quem=quem, raros=("Bloqueios", "Interceptações") if x.funcao in ("Ponta", "Centroavante") else (), curtos=(curto(x), curto(y)), rodape=rod, aviso=aviso)
+        aviso = f"Funções diferentes: cada um é medido contra a própria ({x.funcao.lower()} e {y.funcao.lower()}). Um número menor pode superar mais gente."
+    if x.copa != y.copa and not aviso:
+        aviso = "Cada um é medido na própria Copa: por isso, um número menor pode superar mais gente."
+    return comparar(f"{na} x {nb}", sub, (na, nb), sup, (x, y), met, cores, quem=quem, mesmo_grupo=x.copa == y.copa and x.funcao == y.funcao, raros=("Bloqueios", "Interceptações") if x.funcao in ("Ponta", "Centroavante") else (), curtos=(curto(x), curto(y)), rodape=rod, aviso=aviso)
 
 
 def mapa(v: pd.DataFrame, copa: int, destaque: dict):

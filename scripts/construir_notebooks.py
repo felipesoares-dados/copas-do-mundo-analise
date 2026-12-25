@@ -406,7 +406,8 @@ Que seleção foi melhor em quê? O Passo 01 deixou os dados limpos; aqui eles v
 **As regras**
 - **Por 90 minutos:** quem jogou prorrogação ou mais partidas não leva vantagem.
 - **Só dentro da mesma Copa:** a forma de contar duelos e dribles mudou entre 2018 e 2026.
-- **"Supera 80":** foi melhor que 80 em cada 100 seleções daquela Copa. Em faltas, gols e chances sofridas, menos é melhor, e a escala já está virada.
+- **"Supera 80":** foi melhor que 80 em cada 100 seleções daquela Copa. Em gols sofridos, por exemplo, supera quem sofreu **menos** gols.
+- **No gráfico de área, para fora é sempre melhor.** Por isso as pontas dizem "sofre poucos gols" e "cede poucas chances".
 - **Chances (xG, gols esperados):** quantos gols aquelas finalizações costumam render. Pênaltis ficam de fora, porque um só vale quase 0,8 gol. Em 2018 e 2022 o xG é da StatsBomb; em 2026, da API-Football.
 """)
 py(COMECO)
@@ -470,7 +471,7 @@ O gráfico de área com 17 estatísticas, agora para as Copas de 2018, 2022 e 20
 - Cada jogador é comparado com os da **mesma função** e da **mesma Copa**: ponta com ponta, zagueiro com zagueiro.
 - Só entra quem jogou **180 minutos ou mais**, o equivalente a dois jogos inteiros.
 - Goleiros têm as próprias estatísticas.
-- Para fora é sempre melhor.
+- Para fora é sempre melhor. Onde menos é melhor, a ponta já diz: "é pouco driblado", "comete poucas faltas".
 """)
 py(COMECO + "jogadores = c.jogadores(dados)                # uma linha por jogador em cada Copa\n")
 md("""
